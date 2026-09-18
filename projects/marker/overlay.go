@@ -15,10 +15,15 @@ import (
 	"strings"
 )
 
+// Keep the blur strength consistent at the displayed image size.
+const blurSigma = 8.0
+
 type Overlay struct {
 	widget.BaseWidget
 	con        *fyne.Container
-	markers    []*canvas.Rectangle
+	markers    []fyne.CanvasObject
+	blur       bool
+	preview    *image.NRGBA
 	rect       *Rect
 	inMotion   bool
 	zoom       float64
@@ -50,14 +55,17 @@ func (t *Overlay) CreateRenderer() fyne.WidgetRenderer {
 func (t *Overlay) Dragged(e *fyne.DragEvent) {
 	if t.inMotion == false {
 		// just started
-		rect := canvas.NewRectangle(t.rect.Color)
+		var rect fyne.CanvasObject = canvas.NewRectangle(t.rect.Color)
+		if t.blur {
+			rect = canvas.NewImageFromImage(nil)
+		}
 		if t.CmdPressed {
 			t.markers = append(t.markers, rect)
 		} else {
 			for _, marker := range t.markers {
 				t.con.Remove(marker)
 			}
-			t.markers = []*canvas.Rectangle{rect}
+			t.markers = []fyne.CanvasObject{rect}
 		}
 
 		t.con.Add(rect)
@@ -80,6 +88,19 @@ func (t *Overlay) DragEnd() {
 
 func (t *Overlay) DrawMarker(pos fyne.Position, size fyne.Size) {
 	lidx := len(t.markers) - 1
+	if t.blur && t.preview != nil {
+		r := &Rect{From: pos, To: pos.Add(size)}
+		bounds := r.AsImage(1).Intersect(t.preview.Bounds())
+		if bounds.Empty() {
+			t.markers[lidx].Hide()
+			return
+		}
+		marker := t.markers[lidx].(*canvas.Image)
+		marker.Image = t.preview.SubImage(bounds)
+		pos = fyne.NewPos(float32(bounds.Min.X), float32(bounds.Min.Y))
+		size = fyne.NewSize(float32(bounds.Dx()), float32(bounds.Dy()))
+		marker.Show()
+	}
 	t.markers[lidx].Resize(size)
 	t.markers[lidx].Move(pos)
 	t.con.Refresh()
@@ -87,8 +108,15 @@ func (t *Overlay) DrawMarker(pos fyne.Position, size fyne.Size) {
 
 func (t *Overlay) SaveBig(big image.Image, path string) error {
 	dimg := imaging.Clone(big)
+	var blurred *image.NRGBA
+	if t.blur {
+		blurred = imaging.Blur(dimg, blurSigma*t.zoom)
+	}
 
 	for _, fyRect := range t.markers {
+		if !fyRect.Visible() {
+			continue
+		}
 		rect := NewRect()
 		rect.From = fyRect.Position()
 		rect.To = fyne.NewPos(
@@ -96,7 +124,11 @@ func (t *Overlay) SaveBig(big image.Image, path string) error {
 			rect.From.Y+fyRect.Size().Height,
 		)
 		r := rect.AsImage(t.zoom)
-		draw.Draw(dimg, r, &image.Uniform{t.rect.Color}, r.Min, draw.Over)
+		if t.blur {
+			draw.Draw(dimg, r, blurred, r.Min, draw.Src)
+		} else {
+			draw.Draw(dimg, r, &image.Uniform{t.rect.Color}, r.Min, draw.Over)
+		}
 	}
 
 	if strings.HasSuffix(path, ".pdf") {
@@ -132,6 +164,15 @@ func (t *Overlay) LoadImage(path string) (image.Image, *canvas.Image) {
 
 	shrunk := imaging.Resize(big, Width, 0, imaging.Lanczos)
 	t.zoom = float64(big.Bounds().Dx()) / float64(Width)
+	t.preview = nil
+	if t.blur {
+		t.preview = imaging.Resize(imaging.Blur(big, blurSigma*t.zoom), Width, 0, imaging.Lanczos)
+	}
+	for _, marker := range t.markers {
+		t.con.Remove(marker)
+	}
+	t.markers = nil
+	t.inMotion = false
 
 	img := canvas.NewImageFromImage(shrunk)
 	img.FillMode = canvas.ImageFillOriginal

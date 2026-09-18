@@ -17,7 +17,7 @@ import (
 	"path"
 )
 
-const Version = "0.06"
+const Version = "0.07"
 
 const (
 	Width  = 800
@@ -25,7 +25,7 @@ const (
 )
 
 func usage() {
-	fmt.Fprintf(os.Stderr, "usage: "+os.Args[0]+" document.png\n")
+	fmt.Fprintf(os.Stderr, "usage: %s [options] document.png\n", os.Args[0])
 	flag.PrintDefaults()
 	os.Exit(2)
 }
@@ -34,6 +34,7 @@ func main() {
 	flag.Usage = usage
 	version := flag.Bool("version", false, "print version")
 	bleach := flag.Bool("bleach", false, "bleach instead of highlight")
+	blur := flag.Bool("blur", false, "blur marked sections instead of overpainting (overrides bleach and red)")
 	red := flag.Bool("red", false, "reddish marker instead of yellow")
 	flag.Parse()
 
@@ -51,6 +52,7 @@ func main() {
 	w.Resize(fyne.NewSize(Width, Height))
 
 	ov := NewOverlay()
+	ov.blur = *blur
 
 	if *bleach {
 		ov.Bleach()
