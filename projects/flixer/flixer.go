@@ -14,7 +14,7 @@ import (
 	"github.com/gizak/termui/v3/widgets"
 )
 
-const version = "0.22"
+const Version = "0.24"
 
 func main() {
 	showVersion := flag.Bool("version", false, "display the current version")
@@ -23,7 +23,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("flixer", version)
+		fmt.Println("flixer", Version)
 		return
 	}
 
