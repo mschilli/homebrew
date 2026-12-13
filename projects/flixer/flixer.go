@@ -14,10 +14,18 @@ import (
 	"github.com/gizak/termui/v3/widgets"
 )
 
+const version = "0.22"
+
 func main() {
+	showVersion := flag.Bool("version", false, "display the current version")
 	upcoming := flag.Bool("upcoming", false, "show titles containing (upcoming)")
 	checkUpcoming := flag.Bool("check-upcoming", false, "check upcoming Netflix titles without starting the UI")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("flixer", version)
+		return
+	}
 
 	picker := NewPicker()
 
