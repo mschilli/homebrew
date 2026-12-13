@@ -5,10 +5,12 @@
 package main
 
 import (
-	"gopkg.in/yaml.v2"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v2"
 )
 
 type Pick struct {
@@ -43,8 +45,13 @@ func UpcomingPickIndexes(picks []Pick) []int {
 }
 
 func NewPicker() *Picker {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		panic(err)
+	}
+
 	return &Picker{
-		YAMLPath: "flixer.yaml",
+		YAMLPath: filepath.Join(homeDir, ".flixer.yaml"),
 	}
 }
 
