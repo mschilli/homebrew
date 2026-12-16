@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 	"github.com/hashicorp/golang-lru"
@@ -23,7 +24,7 @@ import (
 
 var Cache *lru.Cache
 
-const Version = "1.64"
+const Version = "1.65"
 
 func main() {
 	version := flag.Bool("version", false, "print version info")
@@ -84,14 +85,15 @@ func main() {
 		fyne.NewSize(DspWidth, DspHeight))
 	lbl := widget.NewLabel(
 		fmt.Sprintf("%s  [H]-Left [L]-Right [D]elete "+
-			"[U]ndo [S]tash [I]nspector [Q]uit", versionInfo()))
+			"[U]ndo [S]tash [R]otate CCW [X] Save rotation [I]nspector [Q]uit", versionInfo()))
 	con := container.NewVBox(img, lbl)
 	win.SetContent(con)
 
 	insp := NewInspector(app, win)
+	rotations := make(map[string]int)
 
 	showURI(win, cur.Value.(fyne.URI), 1, images.Len())
-	showImage(img, cur.Value.(fyne.URI))
+	showImage(img, cur.Value.(fyne.URI), 0)
 	go func() {
 		fyne.Do(func() {
 			// insp.PreLoad(cur.Value.(fyne.URI))
@@ -129,6 +131,26 @@ func main() {
 				toStash(cur.Value.(fyne.URI))
 			case "I":
 				insp.Show(cur.Value.(fyne.URI))
+			case "R":
+				uri := cur.Value.(fyne.URI).String()
+				rotations[uri] = (rotations[uri] + 1) % 4
+			case "X":
+				uri := cur.Value.(fyne.URI)
+				if rotations[uri.String()] == 0 {
+					return
+				}
+				imageCacheMu.Lock()
+				err := saveRotatedImage(uri.Path(), rotations[uri.String()])
+				if err == nil {
+					Cache.Remove(uri)
+				}
+				imageCacheMu.Unlock()
+				if err != nil {
+					dialog.ShowError(err, win)
+					return
+				}
+				delete(rotations, uri.String())
+				insp.cache.Remove(uri.Name())
 			case "U":
 				uri := undo.Pop()
 				if uri == nil {
@@ -144,7 +166,7 @@ func main() {
 			showURI(win, cur.Value.(fyne.URI),
 				tr.Current(), images.Len())
 			showImage(img,
-				cur.Value.(fyne.URI))
+				cur.Value.(fyne.URI), rotations[cur.Value.(fyne.URI).String()])
 			nextURL := scrollRight(images, cur).Value.(fyne.URI)
 
 			go func() {
